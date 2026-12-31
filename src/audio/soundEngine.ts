@@ -389,6 +389,44 @@ class MagicSoundEngine {
     })
   }
 
+  public playPageTurn(): void {
+    if (!this.enabled || !this.ctx || !this.masterGain || !this.reverbNode) return
+    const ctx = this.ctx
+    const now = ctx.currentTime
+    // Soft airy parchment rustle
+    const duration = 0.72
+    const length = Math.floor(ctx.sampleRate * duration)
+    const buffer = ctx.createBuffer(1, length, ctx.sampleRate)
+    const data = buffer.getChannelData(0)
+    for (let i = 0; i < length; i++) {
+      data[i] = (Math.random() * 2 - 1) * (1 - i / length)
+    }
+    const src = ctx.createBufferSource()
+    src.buffer = buffer
+
+    const filter = ctx.createBiquadFilter()
+    filter.type = 'bandpass'
+    filter.frequency.setValueAtTime(950, now)
+    filter.frequency.exponentialRampToValueAtTime(2400, now + 0.28)
+    filter.frequency.exponentialRampToValueAtTime(680, now + duration)
+    filter.Q.value = 1.6
+
+    const env = ctx.createGain()
+    env.gain.setValueAtTime(0.0001, now)
+    env.gain.linearRampToValueAtTime(0.055, now + 0.08)
+    env.gain.exponentialRampToValueAtTime(0.0001, now + duration)
+
+    src.connect(filter)
+    filter.connect(env)
+    env.connect(this.masterGain)
+    env.connect(this.reverbNode)
+    src.start(now)
+    src.stop(now + duration + 0.05)
+
+    // Delicate accompanying chime as the cover parts
+    this.playChime(3)
+  }
+
   public playPatronusShimmer(): void {
     if (!this.enabled || !this.ctx || !this.masterGain || !this.reverbNode) return
     const now = this.ctx.currentTime

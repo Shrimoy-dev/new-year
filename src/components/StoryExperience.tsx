@@ -2,6 +2,7 @@ import { motion, useReducedMotion } from 'framer-motion'
 import gsap from 'gsap'
 import { ScrollTrigger } from 'gsap/ScrollTrigger'
 import {
+  BookOpen,
   ChevronDown,
   Coffee,
   Flower2,
@@ -17,6 +18,7 @@ import { soundEngine } from '../audio/soundEngine'
 import type { LittleThingKey } from '../three/LittleThings3D'
 import { detectWebGLSupport } from '../utils/webgl'
 import { ErrorBoundary } from './ErrorBoundary'
+import { FinaleBookReveal } from './FinaleBookReveal'
 import { FireworksCanvas } from './FireworksCanvas'
 import { PatronusStag } from './PatronusStag'
 import { ScrollProgressNav, type ChapterItem } from './ScrollProgressNav'
@@ -116,10 +118,41 @@ export function StoryExperience({ onReplayOpening }: StoryExperienceProps) {
   const [activeThing, setActiveThing] = useState<LittleThingKey>('laughter')
   const [showLittleThings3D, setShowLittleThings3D] = useState(false)
   const [finaleVisible, setFinaleVisible] = useState(false)
+  const [finaleBookOpen, setFinaleBookOpen] = useState(false)
   const [patronusPulse, setPatronusPulse] = useState(0)
+  const finaleTimersRef = useRef<number[]>([])
 
   const lastChimedChapter = useRef<string>('hero')
   const prefersReduced = useReducedMotion()
+
+  // Clean up any pending finale reveal timers on unmount
+  useEffect(() => {
+    const timers = finaleTimersRef.current
+    return () => {
+      timers.forEach((id) => window.clearTimeout(id))
+    }
+  }, [])
+
+  const handleOpenFinaleBook = () => {
+    if (finaleBookOpen) return
+    setFinaleBookOpen(true)
+    soundEngine.playPageTurn()
+    finaleTimersRef.current.push(
+      window.setTimeout(() => {
+        setFinaleVisible(true)
+        soundEngine.playFinaleBell()
+        soundEngine.playPatronusShimmer()
+      }, 420)
+    )
+  }
+
+  const handleCloseFinaleBook = () => {
+    finaleTimersRef.current.forEach((id) => window.clearTimeout(id))
+    finaleTimersRef.current = []
+    setFinaleBookOpen(false)
+    setFinaleVisible(false)
+    soundEngine.playPageTurn()
+  }
 
   // Pointer parallax passed into the 3D scene via ref (zero re-renders)
   useEffect(() => {
@@ -172,9 +205,8 @@ export function StoryExperience({ onReplayOpening }: StoryExperienceProps) {
             if (lastChimedChapter.current !== chapter.id) {
               lastChimedChapter.current = chapter.id
               if (chapter.id === 'finale') {
-                setFinaleVisible(true)
-                soundEngine.playFinaleBell()
-                soundEngine.playPatronusShimmer()
+                // Keep the enchanted book calmly closed until opened; only chime softly on arrival
+                soundEngine.playChime(idx)
               } else {
                 soundEngine.playChime(idx)
               }
@@ -182,9 +214,6 @@ export function StoryExperience({ onReplayOpening }: StoryExperienceProps) {
           },
           onEnterBack: () => {
             setActiveChapter(chapter.id)
-            if (chapter.id === 'finale') {
-              setFinaleVisible(true)
-            }
           },
         })
       })
@@ -596,10 +625,10 @@ export function StoryExperience({ onReplayOpening }: StoryExperienceProps) {
           </motion.div>
         </section>
 
-        {/* ================= FINAL SECTION — A BEAUTIFUL BEGINNING ================= */}
+        {/* ================= FINAL SECTION — A BEAUTIFUL BEGINNING (ENCHANTED BOOK) ================= */}
         <section
           id="finale"
-          className="relative flex min-h-[108svh] flex-col items-center justify-between overflow-hidden px-6 pt-28 pb-12 text-center"
+          className="relative flex min-h-[108svh] flex-col items-center justify-between overflow-hidden text-center"
         >
           {/* Deep luminous night sky veil for finale fireworks */}
           <div
@@ -611,73 +640,83 @@ export function StoryExperience({ onReplayOpening }: StoryExperienceProps) {
             }}
           />
 
-          {/* Interactive golden fireworks canvas */}
-          <FireworksCanvas
-            active={finaleVisible}
-            onBloom={() => {
-              setPatronusPulse((n) => n + 1)
-              soundEngine.playPatronusShimmer()
-            }}
-          />
+          <FinaleBookReveal isOpen={finaleBookOpen} onOpen={handleOpenFinaleBook}>
+            {/* Interactive golden fireworks canvas */}
+            <FireworksCanvas
+              active={finaleVisible}
+              onBloom={() => {
+                setPatronusPulse((n) => n + 1)
+                soundEngine.playPatronusShimmer()
+              }}
+            />
 
-          {/* Spacer to let the fireworks bloom proudly in the upper night sky */}
-          <div className="relative z-20 pt-2">
-            <span className="inline-flex items-center gap-2 rounded-full border border-[#c9e6ff]/30 bg-[#0b1224]/48 px-4 py-1.5 text-[11px] font-medium tracking-[0.3em] text-[#d8eeff]/92 uppercase backdrop-blur-md">
-              A beautiful beginning
-            </span>
-          </div>
-
-          <motion.div
-            initial={{ opacity: 0, y: 28 }}
-            whileInView={{ opacity: 1, y: 0 }}
-            onViewportEnter={() => setFinaleVisible(true)}
-            viewport={{ once: true, amount: 0.25 }}
-            transition={{ duration: 1.35, ease: easeLux }}
-            className="pointer-events-none relative z-20 mx-auto my-auto flex w-full max-w-4xl flex-col items-center py-6 sm:py-8"
-          >
-            {/* Ethereal silver-blue Patronus stag (Prisoner of Azkaban inspired) */}
-            <div className="relative -mb-4 w-full sm:-mb-6">
-              <PatronusStag active={finaleVisible} pulseCount={patronusPulse} />
+            {/* Spacer to let the fireworks bloom proudly in the upper night sky */}
+            <div className="relative z-20 px-6 pt-24 sm:pt-28">
+              <span className="inline-flex items-center gap-2 rounded-full border border-[#c9e6ff]/30 bg-[#0b1224]/48 px-4 py-1.5 text-[11px] font-medium tracking-[0.3em] text-[#d8eeff]/92 uppercase backdrop-blur-md">
+                A beautiful beginning
+              </span>
             </div>
 
-            <h2 className="font-editorial text-champagne-gradient text-glow-warm relative z-10 text-4xl leading-[1.16] font-normal sm:text-6xl lg:text-7xl">
-              Here&rsquo;s to a beautiful 2027,
-              <br />
-              <span className="italic">Deerest Deer.</span>
-            </h2>
-
-            <div className="hairline-gold mx-auto my-7 w-36 sm:my-8" />
-
-            <p className="mx-auto max-w-xl text-base leading-[1.9] font-light tracking-[0.03em] text-[#f7f2e8]/92 sm:text-xl">
-              Stay happy. Keep shining. And never stop being wonderfully you.{' '}
-              <span aria-label="heart" role="img">
-                ❤️
-              </span>
-            </p>
-
-            <p className="mt-7 text-[11px] tracking-[0.24em] text-[#cfe8ff]/75 uppercase">
-              Tap anywhere in the night sky to bloom a wish &amp; summon the silver light
-            </p>
-          </motion.div>
-
-          {/* Subtle luxury footer & replay control */}
-          <footer className="relative z-20 flex flex-col items-center gap-5 pt-8">
-            <button
-              type="button"
-              onClick={() => {
-                soundEngine.playSparkle()
-                onReplayOpening()
-              }}
-              className="glass-pill group inline-flex cursor-pointer items-center gap-2 rounded-full px-5 py-2.5 text-xs tracking-[0.18em] text-[#f7f2e8]/85 uppercase transition-all duration-500 hover:border-[#e8c987]/55 hover:text-[#f6e4bc]"
+            <motion.div
+              initial={false}
+              animate={finaleBookOpen ? { opacity: 1, y: 0 } : { opacity: 0, y: 24 }}
+              transition={{ duration: 1.35, delay: finaleBookOpen ? 0.45 : 0, ease: easeLux }}
+              className="pointer-events-none relative z-20 mx-auto my-auto flex w-full max-w-4xl flex-col items-center px-6 py-6 sm:py-8"
             >
-              <RotateCcw className="h-3.5 w-3.5 transition-transform duration-500 group-hover:-rotate-45" />
-              Open envelope again
-            </button>
+              {/* Ethereal silver-blue Patronus stag (Prisoner of Azkaban inspired) */}
+              <div className="relative -mb-4 w-full sm:-mb-6">
+                <PatronusStag active={finaleVisible} pulseCount={patronusPulse} />
+              </div>
 
-            <p className="font-editorial text-base italic tracking-[0.04em] text-[#d6cfe0]/78 sm:text-lg">
-              Made with a little warmth and lots of good wishes.
-            </p>
-          </footer>
+              <h2 className="font-editorial text-champagne-gradient text-glow-warm relative z-10 text-4xl leading-[1.16] font-normal sm:text-6xl lg:text-7xl">
+                Here&rsquo;s to a beautiful 2027,
+                <br />
+                <span className="italic">Deerest Deer.</span>
+              </h2>
+
+              <div className="hairline-gold mx-auto my-7 w-36 sm:my-8" />
+
+              <p className="mx-auto max-w-xl text-base leading-[1.9] font-light tracking-[0.03em] text-[#f7f2e8]/92 sm:text-xl">
+                Stay happy. Keep shining. And never stop being wonderfully you.{' '}
+                <span aria-label="heart" role="img">
+                  ❤️
+                </span>
+              </p>
+
+              <p className="mt-7 text-[11px] tracking-[0.24em] text-[#cfe8ff]/75 uppercase">
+                Tap anywhere in the night sky to bloom a wish &amp; summon the silver light
+              </p>
+            </motion.div>
+
+            {/* Subtle luxury footer & replay controls */}
+            <footer className="relative z-20 flex flex-col items-center gap-5 px-6 pt-8 pb-12">
+              <div className="flex flex-wrap items-center justify-center gap-3">
+                <button
+                  type="button"
+                  onClick={handleCloseFinaleBook}
+                  className="glass-pill group inline-flex cursor-pointer items-center gap-2 rounded-full px-5 py-2.5 text-xs tracking-[0.18em] text-[#d8eeff]/85 uppercase transition-all duration-500 hover:border-[#c9e6ff]/55 hover:text-white"
+                >
+                  <BookOpen className="h-3.5 w-3.5 transition-transform duration-500 group-hover:scale-105" />
+                  Close book
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    soundEngine.playSparkle()
+                    onReplayOpening()
+                  }}
+                  className="glass-pill group inline-flex cursor-pointer items-center gap-2 rounded-full px-5 py-2.5 text-xs tracking-[0.18em] text-[#f7f2e8]/85 uppercase transition-all duration-500 hover:border-[#e8c987]/55 hover:text-[#f6e4bc]"
+                >
+                  <RotateCcw className="h-3.5 w-3.5 transition-transform duration-500 group-hover:-rotate-45" />
+                  Open envelope again
+                </button>
+              </div>
+
+              <p className="font-editorial text-base italic tracking-[0.04em] text-[#d6cfe0]/78 sm:text-lg">
+                Made with a little warmth and lots of good wishes.
+              </p>
+            </footer>
+          </FinaleBookReveal>
         </section>
       </main>
     </div>
